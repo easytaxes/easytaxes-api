@@ -195,6 +195,9 @@ Tell errors apart by `code`, not by the text.
 | `rate_limited` | 429 | A limit is reached |
 | `api_not_enabled` | 403 | API access is not open for the account |
 | `token_suspended` | 403 | The token is suspended by EasyTaxes support, the other tokens of the account are not affected. Write to support to resume it |
+| `account_disabled` | 401 | The account of the token is disabled. Only in `refusal` of `GET /me`, the other methods answer `unauthorized` |
+| `account_archived` | 401 | The account of the token is closed. Only in `refusal` of `GET /me`, the other methods answer `unauthorized` |
+| `account_blocked` | 401 | The account of the token is blocked. Only in `refusal` of `GET /me`, the other methods answer `unauthorized` |
 | `quota_exceeded` | 429 | The requests of this month are used up. New ones come on the 1st, `Retry-After` is the seconds until then, up to 31 days: do not wait that long inside one request |
 | `write_not_included` | 403 | Writing is not open for the account |
 | `seat_required` | 403 | The company is not turned on |
@@ -227,7 +230,7 @@ A company that is not in your list is not found, whether it exists or not: reads
 | --- | --- | --- |
 | `GET /health` | Whether the API is up, no token needed | — |
 | `GET /info` | The version of the API and who provides it, no token needed | — |
-| `GET /me` | Your token and its limits | read |
+| `GET /me` | Your token, its limits and whether the API works for it now | read |
 | `GET /company` | Your companies | read |
 | `GET /company/{tin}` | One company | read |
 | `GET /company/{tin}/invoice` | Invoices of a period | read |
@@ -276,7 +279,11 @@ Any other answer, or none, means that the API is not available now. Once a minut
 
 ### Your token
 
-`GET /me` works also with no requests left this month and does not use them.
+`GET /me` does not use the month's requests and works also when the other methods refuse: with no requests left this month, with the API access not open, with the token suspended, with the account disabled, closed or blocked. A revoked or expired token gets `401` here too, and the speed limits apply.
+
+- `isActive` says whether the API reads for this token now.
+- `refusal` says why not: the `code` and the `message` of the error the other methods answer with, and `resumesAt`, the moment it ends by itself. `null` in `resumesAt` means that waiting does not help.
+- `month` is the requests of the account this month. `null` in `limit` means no limit.
 
 ```json example:me
 {
@@ -284,7 +291,14 @@ Any other answer, or none, means that the API is not available now. Once a minut
     "name": "Production",
     "accessLevel": "read_write",
     "expiresAt": null,
-    "limits": {"burst": 10, "perMinute": 60, "perHour": 1000, "perDay": 10000}
+    "limits": {"burst": 10, "perMinute": 60, "perHour": 1000, "perDay": 10000},
+    "isActive": true,
+    "refusal": null,
+    "month": {
+      "resetsAt": "2026-03-31T20:00:00.000Z",
+      "read": {"used": 120, "limit": 3000},
+      "write": {"used": 4, "limit": null}
+    }
   }]
 }
 ```
